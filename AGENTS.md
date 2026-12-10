@@ -1,55 +1,65 @@
-# oriz-ncert — agent guide
+# oriz-ncert agent guide
 
-NCERT books reader
+Free NCERT textbook directory. Users browse, search and download NCERT books
+by class, subject and language. PDF links point straight at `ncert.nic.in`;
+nothing is re-hosted.
 
-> Self-contained rules. Source of truth: chirag127/workspace/knowledge/. Manual sync.
+- Live site: <https://ncert.oriz.in>
+- Repo: <https://github.com/chirag127/oriz-ncert> (public, MIT)
+- Knowledge: [`okf/index.md`](okf/index.md). Read it before larger changes.
 
-<!-- CANONICAL-RULES v1 (manual sync — source of truth: chirag127/workspace/knowledge/) -->
-<!--
-  This block is copied verbatim into every active repo's AGENTS.md so rules
-  enforce even when the repo is cloned/opened standalone (outside the workspace
-  umbrella). MANUAL SYNC: when a rule changes, edit the source in
-  workspace/knowledge/ AND hand-update this block in each repo. The v1 marker
-  makes stale copies greppable. Full rule text lives in workspace/knowledge/.
--->
+## Stack
 
-## Fleet rules (canonical — apply on every task)
+- Astro static site (SSG) with React islands, Tailwind CSS 4, `@vite-pwa/astro`.
+- Optional Clerk sign-in (shared `*.oriz.in` SSO) and Firestore bookmarks.
+- Optional AI chapter help through `@chirag127/oz-ai` (no key).
+- Hosted on Cloudflare (static assets, `wrangler.toml`).
+- Tooling: Biome, Vitest (happy-dom), Playwright.
 
-### Prose + output
-- **Caveman/terse.** Drop articles, filler, pleasantries, hedging. Fragments > sentences. Answer in word 1 — no preamble, no restatement. Code/data BEFORE prose. Explanation ≤3 lines trivial, ≤10 complex. Concrete not abstract (file:line, exact command, next action). Same terseness for commit messages, PR/issue bodies, code comments. Full sentences ONLY for irreversible-action confirmations (`rm -rf`, force-push, `DROP TABLE`, prod deploy).
-- **Terse GitHub issues.** Bug ≤150 words, feature ≤100, comment ≤50. Use repo's template. No speculation/unverified versions/API names. Shorter = fewer hallucinations.
+## Commands
 
-### Code
-- **Minimum everything.** Smallest unit that works. LOC/tool-calls/files/imports = what the task needs, not one more. Zero comments unless the line is non-obvious. Trivial fix ≤3 tool calls, routine ≤10, multi-step ≤30 (else delegate).
-- **The ladder** (stop at first rung): does it need to exist? → native platform/OS/browser? → already in codebase (reuse)? → stdlib? → one line? → only then minimal own code. Trace the problem end-to-end before coding.
-- **No speculative scaffolding, no defensive code for impossible cases, no premature optimization.** `// shouldn't happen` → delete the code. **Edit > Write** (Write only for new files / full replacement). Reuse existing patterns/style even if suboptimal. Don't re-read unchanged files.
-- **MAXIMIZE community packages, MINIMIZE own code.** Reach for a well-kept package before writing logic; every line not written is a line not maintained. Own code only where no package fits. Shared own-code = the atomic `@chirag127/*` set — reuse mechanism, theme each site's OWN look.
-- **Build COMPLETE, not MVP.** Full feature set, latest dep versions (beta/alpha ok when newest), unit + integration tests everywhere. Ship same session.
+Node `>=22.12`, pnpm `10.34.3` (from `package.json`).
 
-### Code intelligence — codebase-memory-mcp FIRST
-- On ANY code question use a **cbm** tool BEFORE Grep/Glob/Read: `search_graph` (find symbol), `trace_path` (callers/callees/blast-radius), `get_code_snippet` (exact source), `get_architecture` (overview), `query_graph` (openCypher), `search_code` (grep over indexed), `detect_changes` (diff impact). If the repo isn't indexed → `index_repository` first. Grep/Read only for non-code files or a file you're about to edit. **Use cbm VERY frequently** — 120× fewer tokens than grep/read; many calls per task is good.
+| Job | Command |
+| --- | --- |
+| Install | `pnpm install --frozen-lockfile` |
+| Dev server | `pnpm dev` (http://localhost:4321) |
+| Build | `pnpm build` (writes `dist/`) |
+| Type check | `pnpm typecheck` (`astro check`) |
+| Lint | `pnpm lint` (`biome check src tools astro.config.mjs`) |
+| Unit tests | `pnpm test` (`vitest run`, files `src/**/*.test.ts(x)`) |
+| E2E tests | `pnpm test:e2e` (Playwright, `tests/e2e/`) |
+| Deploy | `pnpm build && wrangler deploy` |
 
-### Git
-- **main only.** Direct commit on own repos (`chirag127/*`), push by default, never force-push main. Conventional commits (they ARE the changelog). Branches only for upstream PRs. Identity = chirag127 noreply. Scan for secrets before push (no hardcoded secrets; sops+age vault).
+Healthy output looks like this:
 
-### Web + facts
-- **Search the web ≥2× before any non-trivial decision** on tools/pricing/library-status/URLs (two phrasings, cross-check). No memory-only answers on externally-knowable, mutable facts.
+```text
+pnpm test   ->  Test Files  N passed (N)  /  Tests  N passed (N)
+pnpm lint   ->  Checked N files in Nms. No fixes applied.
+pnpm build  ->  [build] N page(s) built in N.NNs  /  [build] Complete!
+```
 
-### Product + security posture
-- **No auth on FREE surfaces** — free features 100% public; auth ONLY gates paid goods. Clerk = shared `*.oriz.in` SSO; `PUBLIC_CLERK_PUBLISHABLE_KEY` client-side, secret key server/deploy only, never `PUBLIC_*_SECRET`.
-- **No card-on-file for own tooling** (donations via BMC/GH-Sponsors/UPI); customers may pay any method. Never hit free-tier quotas.
-- **Every site its OWN distinct visual identity** — reuse `@chirag127/*` for mechanism/a11y/token-contract; never reuse another site's palette/type/layout/motion/signature. Run the frontend-design process per site.
+Windows: pnpm can skip the `@esbuild/win32-x64` optional binary, and the
+Astro build then crashes (exit 3221226505). Use
+`npm install --legacy-peer-deps && npm run build` on Windows.
 
-### Interaction (STT-friendly)
-- User uses speech-to-text: infer intent from typos/homophones, pick the most-likely reading, STATE it, proceed. Don't ask the user to re-type. Ask only when truly blocked.
+## CI
 
-<!-- /CANONICAL-RULES v1 -->
+- `.github/workflows/ci.yml`: shared `chirag127/workflows` Astro PWA job, plus
+  a `unit-tests` job (`pnpm install --frozen-lockfile --ignore-scripts`,
+  `pnpm test`).
+- `.github/workflows/deploy.yml`: after green CI on `main`, builds and runs
+  `wrangler pages deploy dist --project-name=oriz-ncert`.
+- Other workflows: MegaLinter, Scorecard, PDF merge, GitHub Pages mirror,
+  Android TWA and Windows packaging, prerelease.
 
-## Project-specific (this repo)
+## Constraints
 
-Astro static site for the oriz.in family.
-- **This site has its OWN distinct visual identity** — never reuse another oriz site's palette, type, layout, motion, or signature. Consume shared `@chirag127/*` packages for MECHANISM/a11y/token-contract only. Run the frontend-design process before visual changes (audience, page job, opinionated subject-led direction, critique generic defaults, validate desktop 1440 + mobile 390).
-- **Build with npm, NOT pnpm, on Windows** — pnpm skips the `@esbuild/win32-x64` optional binary → Astro build crashes (exit 3221226505). Use `npm install --legacy-peer-deps && npm run build`.
-- **Clerk** is optional and gates ONLY paid/account features; public content reads without auth. Client islands use `PUBLIC_CLERK_PUBLISHABLE_KEY`; never expose the secret key or a `PUBLIC_*_SECRET`.
-- **AI features** (if any) via `@chirag127/oz-ai` (wraps g4f/gpt4free, no key, multi-provider failover) — optional polish that degrades gracefully if unavailable.
-- Deploy: `astro build && wrangler pages deploy dist --project-name oriz-ncert --branch main --commit-dirty=true`.
+- Free content stays public. Clerk gates only account features.
+- Client code uses only `PUBLIC_*` keys (`PUBLIC_CLERK_PUBLISHABLE_KEY`,
+  `PUBLIC_FIREBASE_*`, `PUBLIC_BASE_PATH`). Never ship a secret key.
+- Never re-host PDFs. Link to `ncert.nic.in`.
+- Book data lives in `data/` and is copied to `public/data/`. Keep both in sync.
+- Commit on `main` with conventional commits. Run `pnpm lint && pnpm test`
+  before pushing. Scan for secrets before every push (public repo).
+- UI follows the workspace kit rules: shadcn/ui default look for React parts.
